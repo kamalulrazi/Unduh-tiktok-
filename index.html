@@ -14,44 +14,100 @@ body{margin:0 auto;padding:16px;max-width:760px;background:var(--bg);color:var(-
 h1{font-size:1.3rem;margin:.2em 0}p.s{color:var(--mut);margin:.2em 0 1em}
 textarea{width:100%;height:170px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg);font:16px/1.3 monospace}
 .r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-button,select{padding:10px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:inherit}
+button{padding:10px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:inherit}
 button.p{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
 button:disabled{opacity:.5}
 .it{padding:8px 10px;border:1px solid var(--bd);border-radius:10px;margin:6px 0;background:var(--card);font-size:.88rem;word-break:break-all}
 .bar{height:5px;background:var(--bd);border-radius:3px;margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--ac)}
+.bar i{display:block;height:100%;width:0;background:var(--ac)}
 .ok{color:var(--ac)}.er{color:var(--er)}.m{color:var(--mut)}
+.it a{color:var(--ac)}.n{font-size:.85rem;margin-top:1.4em}
 </style>
 <h1>Pengunduh TikTok massal</h1>
-<p class=s>Tempel link (satu per baris), lalu klik Unduh. Disimpan di: <b id=dir></b></p>
-<div id=off class=er hidden>Program pendukung belum berjalan. Jalankan <b>python unduh_tiktok.py</b> di perangkatmu, lalu buka <a href="http://127.0.0.1:8765" style="color:inherit"><b>http://127.0.0.1:8765</b></a></div>
+<p class=s>Tempel link (satu per baris), lalu klik Unduh. Tanpa pasang aplikasi apa pun.</p>
 <textarea id=t aria-label="Daftar link TikTok" placeholder="https://www.tiktok.com/@akun/video/123...&#10;https://vt.tiktok.com/abc..."></textarea>
-<div class=r>
-  <button class=p id=go>Unduh semua</button>
-  <label class=m>Bersamaan: <select id=n><option>2<option selected>4<option>6<option>8</select></label>
-</div>
-<div id=sum class=m></div><div id=list></div>
-<div class=r><button id=re hidden>Taruh yang gagal di kotak</button><button id=up>Perbarui yt-dlp</button></div>
-<div id=msg class=m></div>
+<div class=r><button class=p id=go>Unduh semua</button><button id=re hidden>Coba lagi yang gagal</button></div>
+<div id=msg class=m></div><div id=sum class=m></div><div id=list></div>
+<p class="m n">Video diambil lewat layanan pihak ketiga (tikwm.com), jadi link yang kamu tempel dikirim ke sana. Kualitas yang disimpan adalah yang tertinggi dari layanan itu (HD bila ada), tanpa watermark. Layanan membatasi sekitar 1 link per detik, jadi 50 link butuh sekitar 1 menit untuk diproses. Kalau browser meminta izin mengunduh banyak file, pilih Izinkan.</p>
 <script>
-const $=id=>document.getElementById(id);let timer=null;
-const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-async function post(u,b){try{const r=await fetch(u,{method:'POST',body:JSON.stringify(b||{})});return await r.json()}catch(e){const m='Tidak bisa terhubung ke program pendukung.';return{ok:false,err:m,msg:m}}}
-async function poll(){
-  let d;try{d=await (await fetch('/status')).json();if(!d.jobs)throw 0}catch(e){$('off').hidden=false;$('go').disabled=true;return{jobs:[],busy:false}}
-  $('off').hidden=true;
-  $('dir').textContent=d.dir;
-  const J=d.jobs,ok=J.filter(j=>j.st=='selesai').length,bad=J.filter(j=>j.st=='gagal').length;
-  $('sum').textContent=J.length?`Selesai ${ok} · Gagal ${bad} · Total ${J.length}`:'';
-  $('list').innerHTML=J.map(j=>`<div class=it><span class=${j.st=='selesai'?'ok':j.st=='gagal'?'er':'m'}>${j.st}${j.info?' · '+esc(j.info):''}</span><br>${esc(j.url)}${j.err?'<br><span class=er>'+esc(j.err)+'</span>':''}<div class=bar><i style="width:${j.pct}%"></i></div></div>`).join('');
-  $('go').disabled=d.busy;$('re').hidden=!(bad&&!d.busy);
-  if(!d.busy&&timer){clearInterval(timer);timer=null}
-  return d}
-$('go').onclick=async()=>{
-  const r=await post('/start',{text:$('t').value,n:+$('n').value});
-  if(!r.ok){$('msg').textContent=r.err;return}
-  $('msg').textContent=r.skip?r.skip+' link dilewati (bukan link video TikTok).':'';if(!timer)timer=setInterval(poll,1000);poll()};
-$('re').onclick=async()=>{const d=await poll();$('t').value=d.jobs.filter(j=>j.st=='gagal').map(j=>j.url).join('\n')};
-$('up').onclick=async()=>{$('up').disabled=true;$('msg').textContent='Memperbarui yt-dlp, tunggu sebentar...';const r=await post('/update');$('msg').textContent=r.msg;$('up').disabled=false};
-poll().then(d=>{if(d.busy)timer=setInterval(poll,1000)});
+const API='https://www.tikwm.com',GAP=1100,PAR=3,MAX=300;
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let items=[],running=false,slots=0;const waitq=[];
+const acquire=()=>slots<PAR?(slots++,Promise.resolve()):new Promise(r=>waitq.push(r));
+const release=()=>{const n=waitq.shift();n?n():slots--};
+function say(t,err){$('msg').textContent=t;$('msg').className=err?'er':'m'}
+function isVideo(u){let x;try{x=new URL(u)}catch(e){return false}
+  const h=x.hostname.toLowerCase();if(h!=='tiktok.com'&&!h.endsWith('.tiktok.com'))return false;
+  return ['vm','vt'].includes(h.split('.')[0])||/\/(video|photo|v|t|embed)\//.test(x.pathname)}
+function parseLinks(text){
+  const raw=(text.match(/https?:\/\/[^\s,;"'<>]+/g)||[]).map(u=>u.replace(/[.,;)]+$/,''));
+  const uniq=[...new Set(raw)],ok=uniq.filter(isVideo);return{ok,skip:uniq.length-ok.length}}
+function mk(url){
+  const el=document.createElement('div');el.className='it';
+  el.innerHTML='<span class="st m"></span><br><span class=ur></span><div class=bar><i></i></div>';
+  const it={url,st:'menunggu',pct:0,note:'',el,s:el.querySelector('.st'),b:el.querySelector('i')};
+  el.querySelector('.ur').textContent=url;$('list').appendChild(el);paint(it);return it}
+function paint(it){
+  it.s.textContent=it.st+(it.note?' · '+it.note:'');
+  it.s.className='st '+(it.st==='selesai'?'ok':it.st==='gagal'?'er':'m');
+  it.b.style.width=it.pct+'%';summary()}
+function later(it){if(!it.q){it.q=1;requestAnimationFrame(()=>{it.q=0;paint(it)})}}
+function summary(){const c=s=>items.filter(i=>i.st===s).length;
+  $('sum').textContent=items.length?`Selesai ${c('selesai')} · Gagal ${c('gagal')}`+(c('manual')?` · Simpan manual ${c('manual')}`:'')+` · Total ${items.length}`:''}
+function fail(it,e){it.st='gagal';it.pct=0;it.note=e.message||String(e);paint(it)}
+async function resolve(it){
+  for(let a=0;a<4;a++){
+    let j;
+    try{j=await (await fetch(API+'/api/?hd=1&url='+encodeURIComponent(it.url))).json()}
+    catch(e){const x=new Error('Layanan tikwm.com tidak bisa dihubungi dari browser ini (diblokir, sedang mati, atau tanpa internet).');x.net=true;throw x}
+    if(j&&j.code===0&&j.data){
+      const d=j.data,p=d.hdplay||d.play;if(!p)throw new Error('Tidak ada video (mungkin slideshow foto).');
+      const u=new URL(p,API);if(!/^https?:$/.test(u.protocol))throw new Error('Tautan video tidak valid.');
+      it.vurl=u.href;it.hd=!!d.hdplay;it.size=d.hdplay?d.hd_size:d.size;
+      it.name=(((d.author&&d.author.unique_id)||'tiktok')+'_'+(d.id||Date.now())).replace(/[^\w.-]+/g,'_')+'.mp4';return}
+    const msg=(j&&j.msg)||'Gagal mengambil info video';
+    if(/limit/i.test(msg)&&a<3){it.note='menunggu giliran';paint(it);await sleep(1600);continue}
+    throw new Error(msg)}}
+function save(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+function manual(it){
+  it.st='manual';it.pct=0;it.note='tidak bisa disimpan otomatis';paint(it);
+  const a=document.createElement('a');a.href=it.vurl;a.target='_blank';a.rel='noopener';
+  a.textContent='Buka video, lalu simpan';it.el.appendChild(document.createElement('br'));it.el.appendChild(a)}
+async function download(it){
+  await acquire();
+  try{
+    const q=it.hd?'HD':'SD';it.st='mengunduh';it.note=q;it.pct=0;paint(it);
+    let r;try{r=await fetch(it.vurl)}catch(e){return manual(it)}
+    if(!r.ok)throw new Error('Server video menolak ('+r.status+')');
+    const total=+r.headers.get('content-length')||it.size||0;let blob,got=0;
+    if(r.body){const rd=r.body.getReader(),parts=[];
+      for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+        if(total){it.pct=Math.min(99,Math.round(got*100/total));later(it)}}
+      blob=new Blob(parts,{type:'video/mp4'})}
+    else{blob=await r.blob();got=blob.size}
+    if(!got)throw new Error('File kosong');
+    save(blob,it.name);it.st='selesai';it.pct=100;it.note=q+' · '+(got/1048576).toFixed(1)+' MB';paint(it)
+  }catch(e){fail(it,e)}finally{release()}}
+async function run(list){
+  running=true;$('go').disabled=true;$('re').hidden=true;
+  const jobs=[];let nf=0;
+  for(let k=0;k<list.length;k++){
+    const it=list[k];if(k)await sleep(GAP);
+    it.st='mengambil info';it.pct=0;it.note='';paint(it);
+    try{await resolve(it)}
+    catch(e){fail(it,e);nf=e.net?nf+1:0;
+      if(nf>=2){for(const r of list.slice(k+1))fail(r,e);say(e.message,1);break}
+      continue}
+    nf=0;jobs.push(download(it))}
+  await Promise.all(jobs);
+  running=false;$('go').disabled=false;$('re').hidden=!items.some(i=>i.st==='gagal')}
+$('go').onclick=()=>{
+  if(running)return;
+  const{ok,skip}=parseLinks($('t').value);
+  if(!ok.length)return say('Tidak ada link video TikTok yang valid (link profil/hashtag tidak dipakai).',1);
+  if(ok.length>MAX)return say(`Maksimal ${MAX} link sekali unduh, kamu memasukkan ${ok.length}.`,1);
+  say(skip?skip+' link dilewati (bukan link video TikTok).':'');
+  $('list').textContent='';items=[];items=ok.map(mk);run(items)};
+$('re').onclick=()=>{if(running)return;say('');run(items.filter(i=>i.st==='gagal'))};
 </script></html>

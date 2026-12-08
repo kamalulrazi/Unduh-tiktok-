@@ -1,0 +1,57 @@
+<!doctype html><html lang="id"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pengunduh TikTok</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a7d6b">
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#6b6b6b;--card:#f4f4f5;--bd:#dcdcdf;--ac:#0a7d6b;--er:#c0392b;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--fg:#eee;--mut:#9a9aa0;--card:#1c1c20;--bd:#33333a;--ac:#3ec9ae;--er:#ff7b6b;--on:#06241f}}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:16px;max-width:760px;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+h1{font-size:1.3rem;margin:.2em 0}p.s{color:var(--mut);margin:.2em 0 1em}
+textarea{width:100%;height:170px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg);font:16px/1.3 monospace}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+button,select{padding:10px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:inherit}
+button.p{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+button:disabled{opacity:.5}
+.it{padding:8px 10px;border:1px solid var(--bd);border-radius:10px;margin:6px 0;background:var(--card);font-size:.88rem;word-break:break-all}
+.bar{height:5px;background:var(--bd);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac)}
+.ok{color:var(--ac)}.er{color:var(--er)}.m{color:var(--mut)}
+</style>
+<h1>Pengunduh TikTok massal</h1>
+<p class=s>Tempel link (satu per baris), lalu klik Unduh. Disimpan di: <b id=dir></b></p>
+<div id=off class=er hidden>Program pendukung belum berjalan. Jalankan <b>python unduh_tiktok.py</b> di perangkatmu, lalu buka <a href="http://127.0.0.1:8765" style="color:inherit"><b>http://127.0.0.1:8765</b></a></div>
+<textarea id=t aria-label="Daftar link TikTok" placeholder="https://www.tiktok.com/@akun/video/123...&#10;https://vt.tiktok.com/abc..."></textarea>
+<div class=r>
+  <button class=p id=go>Unduh semua</button>
+  <label class=m>Bersamaan: <select id=n><option>2<option selected>4<option>6<option>8</select></label>
+</div>
+<div id=sum class=m></div><div id=list></div>
+<div class=r><button id=re hidden>Taruh yang gagal di kotak</button><button id=up>Perbarui yt-dlp</button></div>
+<div id=msg class=m></div>
+<script>
+const $=id=>document.getElementById(id);let timer=null;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function post(u,b){try{const r=await fetch(u,{method:'POST',body:JSON.stringify(b||{})});return await r.json()}catch(e){const m='Tidak bisa terhubung ke program pendukung.';return{ok:false,err:m,msg:m}}}
+async function poll(){
+  let d;try{d=await (await fetch('/status')).json();if(!d.jobs)throw 0}catch(e){$('off').hidden=false;$('go').disabled=true;return{jobs:[],busy:false}}
+  $('off').hidden=true;
+  $('dir').textContent=d.dir;
+  const J=d.jobs,ok=J.filter(j=>j.st=='selesai').length,bad=J.filter(j=>j.st=='gagal').length;
+  $('sum').textContent=J.length?`Selesai ${ok} · Gagal ${bad} · Total ${J.length}`:'';
+  $('list').innerHTML=J.map(j=>`<div class=it><span class=${j.st=='selesai'?'ok':j.st=='gagal'?'er':'m'}>${j.st}${j.info?' · '+esc(j.info):''}</span><br>${esc(j.url)}${j.err?'<br><span class=er>'+esc(j.err)+'</span>':''}<div class=bar><i style="width:${j.pct}%"></i></div></div>`).join('');
+  $('go').disabled=d.busy;$('re').hidden=!(bad&&!d.busy);
+  if(!d.busy&&timer){clearInterval(timer);timer=null}
+  return d}
+$('go').onclick=async()=>{
+  const r=await post('/start',{text:$('t').value,n:+$('n').value});
+  if(!r.ok){$('msg').textContent=r.err;return}
+  $('msg').textContent=r.skip?r.skip+' link dilewati (bukan link video TikTok).':'';if(!timer)timer=setInterval(poll,1000);poll()};
+$('re').onclick=async()=>{const d=await poll();$('t').value=d.jobs.filter(j=>j.st=='gagal').map(j=>j.url).join('\n')};
+$('up').onclick=async()=>{$('up').disabled=true;$('msg').textContent='Memperbarui yt-dlp, tunggu sebentar...';const r=await post('/update');$('msg').textContent=r.msg;$('up').disabled=false};
+poll().then(d=>{if(d.busy)timer=setInterval(poll,1000)});
+</script></html>

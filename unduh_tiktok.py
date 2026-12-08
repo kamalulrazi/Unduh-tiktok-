@@ -4,7 +4,7 @@ dengan kualitas tertinggi yang disajikan TikTok (tanpa konversi ulang).
 
 Pasang:  pip install -U --pre "yt-dlp[default,curl-cffi]"
 Jalankan: python unduh_tiktok.py   (browser terbuka otomatis)
-Taruh index.html dan file ikon di folder yang sama dengan skrip ini.
+Taruh lokal.html dan file ikon di folder yang sama dengan skrip ini.
 Hasil: ~/Unduhan_TikTok (di Termux: Download/Unduhan_TikTok). Ubah dengan variabel UNDUH_DIR.
 """
 import json, os, re, subprocess, sys, threading, webbrowser
@@ -171,7 +171,7 @@ class H(BaseHTTPRequestHandler):
             with lock:
                 self.send_json({"dir": str(OUT), "busy": busy(), "jobs": [dict(j) for j in jobs]})
         else:
-            name = "index.html" if path == "/" else path.lstrip("/")
+            name = "lokal.html" if path == "/" else path.lstrip("/")
             f = HERE / name
             if not name or Path(name).name != name or f.suffix not in TYPES or not f.is_file():
                 return self.send_json({"err": "tidak ada"}, 404)
@@ -192,8 +192,8 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if not (HERE / "index.html").is_file():
-        sys.exit("index.html tidak ditemukan di folder yang sama dengan skrip ini.")
+    if not (HERE / "lokal.html").is_file():
+        sys.exit("lokal.html tidak ditemukan di folder yang sama dengan skrip ini.")
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError:
